@@ -4,6 +4,11 @@ const QueryParser = require('../js/query_parser');
 const PluginRemoveNulls = require('../js/plugin_removenulls');
 const SeparatedValue = require('../js/separated_value');
 
+const {
+    SQLValue, SQLValue_NULL, SQLValue_NUMBER, SQLValue_STRING, SQLValue_FUNCTION,
+    SQLValue_Select, toString
+} = require('../js/sqlvalues');
+
 let headerCells;
 let bodyData;
 document.addEventListener('DOMContentLoaded', () => {
@@ -75,22 +80,8 @@ function onPerform() {
 
     for (let i = 1;i < lines.length;i++) {
         if (lines[i] === '') continue;
-        let cells = SeparatedValue.parse(lines[i]);
-        cells = cells.map(e => {
-            let value = e.toUpperCase();
-            let type = SQLValue_STRING;
-            if (value === 'NULL') {
-                type = SQLValue_NULL;
-                value = null;
-            } else {
-                value = e.replace(/^'(.*)'$/, '$1').replace(/^"(.*)"$/, '$1');
-                if (value === "0" || /^-?[1-9][\d\.]*$/.test(value)) {
-                    type = SQLValue_NUMBER;
-                }
-            }
-            return new SQLValue(value, type);
-        });
-        bodyData.push(cells);
+        const cells = SeparatedValue.parse(lines[i]);
+        bodyData.push(cells.map(cell => SQLValue.fromInput(cell, 'workbench')));
     }
 
     createDataTable(headerCells, bodyData);
@@ -98,24 +89,12 @@ function onPerform() {
 function onPerformSql() {
     let sql = document.getElementById('inputSection').value;
     let parser = new QueryParser();
-    let parseResultList = parser.convert(sql);
+    let parseResultList = parser.convert(sql, { preserveSingleQuotes: true });
 
     let newBodyData = [];
     for (let parseResult of parseResultList) {
         parseResult.records.forEach(row =>  {
-            row = row.map(cell => {
-                let type =  SQLValue_STRING;
-                if (cell.toUpperCase() === 'NULL') {
-                    type = SQLValue_NULL;
-                    cell = null;
-                } else if (/^\S+\(\)$/.test(cell)) {
-                    type = SQLValue_FUNCTION;
-                } else if (cell === "0" || /^-?[1-9][\d\.]*$/.test(cell)) {
-                    type = SQLValue_NUMBER;
-                }
-                return new SQLValue(cell, type)
-            });
-            newBodyData.push(row);
+            newBodyData.push(row.map(cell => SQLValue.fromInput(cell, 'sql')));
         });
     }
     bodyData = newBodyData;
@@ -134,22 +113,8 @@ function onPerformTsv() {
 
     for (let i = 1;i < lines.length;i++) {
         if (lines[i] === '') continue;
-        let cells = lines[i].split('\t');
-        cells = cells.map(e => {
-            let value = e.toUpperCase();
-            let type = SQLValue_STRING;
-            if (value === '') {
-                type = SQLValue_NULL;
-                value = null;
-            } else {
-                value = e.replace(/^'(.*)'$/, '$1').replace(/^"(.*)"$/, '$1');
-                if (value === "0" || /^-?[1-9][\d\.]*$/.test(value)) {
-                    type = SQLValue_NUMBER;
-                }
-            }
-            return new SQLValue(value, type);
-        });
-        bodyData.push(cells);
+        const cells = lines[i].split('\t');
+        bodyData.push(cells.map(cell => SQLValue.fromInput(cell, 'tsv')));
     }
 
     createDataTable(headerCells, bodyData);
@@ -543,70 +508,6 @@ function snakeToCamel(str) {
     }).join("")
 }
 
-const SQLValue_NULL     = Symbol('NULL'),
-    SQLValue_NUMBER   = Symbol('NUMBER'),
-    SQLValue_STRING   = Symbol('STRING'),
-    SQLValue_FUNCTION = Symbol('FUNCTION');
-const toString = Symbol('TO_STRING');
-Symbol.prototype[toString] = function() {
-    let value = "Unknown";
-    switch (this) {
-        case SQLValue_NULL:
-            value = "Null";
-            break;
-        case SQLValue_NUMBER:
-            value = "Number";
-            break;
-        case SQLValue_STRING:
-            value = "String";
-            break;
-        case SQLValue_FUNCTION:
-            value = "Function";
-            break;
-    }
-    return value;
-};
-
-const SQLValue_Select = [
-    SQLValue_NULL[toString](),
-    SQLValue_NUMBER[toString](),
-    SQLValue_STRING[toString](),
-    SQLValue_FUNCTION[toString](),
-];
-class SQLValue {
-    constructor (value, type) {
-        this._value = value;
-        if (typeof type === 'undefined') {
-            if (value === null) {
-                type = SQLValue_NULL;
-            } else if(typeof value === 'string') {
-                type = SQLValue_STRING;
-            }
-        }
-        this._type = type;
-    }
-    get type() {
-        return this._type;
-    }
-    get value() {
-        return this._value;
-    }
-    clone() {
-        return new SQLValue(this._value, this._type);
-    }
-    static fromString(string) {
-        if (string === SQLValue_NULL[toString]()) {
-            return SQLValue_NULL;
-        } else if (string === (SQLValue_STRING[toString]())){
-            return SQLValue_STRING;
-        } else if (string === (SQLValue_FUNCTION[toString]())){
-            return SQLValue_FUNCTION;
-        } else if (string === (SQLValue_NUMBER[toString]())){
-            return SQLValue_NUMBER;
-        }
-        return "";
-    }
-}
 function selectWindow(array, callback) {
     let selectorWindow = document.getElementById('selectorWindowArea');
     if(!selectorWindow) {

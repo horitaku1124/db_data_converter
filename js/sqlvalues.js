@@ -52,6 +52,25 @@ class SQLValue {
     clone() {
         return new SQLValue(this._value, this._type);
     }
+    static fromInput(value, format) {
+        if (value.length >= 2 && value.startsWith("'") && value.endsWith("'")) {
+            return new SQLValue(value.slice(1, -1), SQLValue_STRING);
+        }
+        if (format === 'tsv' ? value === '' : value.toUpperCase() === 'NULL') {
+            return new SQLValue(null, SQLValue_NULL);
+        }
+        if (format === 'sql') {
+            if (/^\S+\(\)$/.test(value)) {
+                return new SQLValue(value, SQLValue_FUNCTION);
+            }
+        } else {
+            value = value.replace(/^"(.*)"$/, '$1');
+        }
+        if (value === "0" || /^-?[1-9][\d.]*$/.test(value)) {
+            return new SQLValue(value, SQLValue_NUMBER);
+        }
+        return new SQLValue(value, SQLValue_STRING);
+    }
     static fromString(string) {
         if (string === SQLValue_NULL[toString]()) {
             return SQLValue_NULL;
@@ -65,3 +84,8 @@ class SQLValue {
         return "";
     }
 }
+
+module.exports = {
+    SQLValue, SQLValue_NULL, SQLValue_NUMBER, SQLValue_STRING, SQLValue_FUNCTION,
+    SQLValue_Select, toString
+};
