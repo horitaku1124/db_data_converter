@@ -183,7 +183,7 @@ module.exports = class QueryParser {
     }
 
 
-    convert(sql)
+    convert(sql, { preserveSingleQuotes = false } = {})
     {
         let queryTokens = {
             columns: [],
@@ -201,6 +201,10 @@ module.exports = class QueryParser {
             const char = sql[i];
             if(quote !== null) {
                 if(char === quote) {
+                    // Keep the delimiters until the importer has inferred the value type.
+                    if (preserveSingleQuotes && type === constant.TYPE_VALUES && quote === "'") {
+                        verse = "'" + verse + "'";
+                    }
                     quote = null;
                     QueryParser.exeVerse(type, queryTokens, verse);
                     verse = "";
